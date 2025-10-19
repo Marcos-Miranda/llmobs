@@ -1,0 +1,83 @@
+services:
+  dd-agent:
+    image: "gcr.io/datadoghq/agent:7"
+    container_name: dd-agent
+    environment:
+      DD_SITE: "us5.datadoghq.com"
+      DD_ENV: dev
+      DD_APM_ENABLED: "true"
+      DD_LOGS_ENABLED: "true"
+      DD_APM_NON_LOCAL_TRAFFIC: "true"
+      DD_LOGS_CONFIG_CONTAINER_COLLECT_ALL: "true"
+      DD_LOGS_CONFIG_AUTO_MULTI_LINE_DETECTION: "true"
+      DD_CONTAINER_EXCLUDE_LOGS: "name:dd-agent"
+    env_file:
+      - ./dd.env
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+      - "/proc/:/host/proc/:ro"
+      - "/sys/fs/cgroup/:/host/sys/fs/cgroup:ro"
+      - "/var/lib/docker/containers:/var/lib/docker/containers:ro"
+    ports:
+      - "8126:8126"
+    healthcheck:
+      test: ["CMD-SHELL", "agent health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    container_name: litellm
+    environment:
+      LITELLM_MASTER_KEY: "sk-1234"
+      LITELLM_SALT_KEY: "sk-1234"
+      USE_DDTRACE: "true"
+      DD_SITE: "us5.datadoghq.com"
+      DD_SERVICE: "litellm"
+      # DD_LLMOBS_ENABLED: "true"
+      # DD_LLMOBS_ML_APP: "litellm"
+      DD_AGENT_HOST: "dd-agent"
+      LITELLM_LOG: "INFO"
+    env_file:
+      - ./dd.env
+    volumes:
+      - ./litellm_config.yaml:/app/config.yaml
+      - ./llmobs_custom.py:/app/llmobs_custom.py
+    entrypoint: ["ddtrace-run", "litellm"]
+    command: ["--config=/app/config.yaml"]
+    ports:
+      - "4000:4000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 http://localhost:4000/health/liveliness || exit 1" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      dd-agent:
+        condition: service_healthy
+  app:
+    build: .
+    container_name: app
+    environment:
+      DD_SERVICE: "dummy-bot"
+      DD_AGENT_HOST: "dd-agent"
+      DD_LOGS_INJECTION: "true"
+      DD_LLMOBS_ENABLED: "true"
+      DD_LLMOBS_ML_APP: "dummy-bot"
+      DD_TRACE_OPENAI_ENABLED: "false"
+      OPENAI_API_KEY: "sk-1234"
+      OPENAI_BASE_URL: "http://litellm:4000/v1"
+      OPENAI_MODEL: "gpt-oss"
+    volumes:
+      - ./app:/app/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      dd-agent:
+        condition: service_healthy
+      litellm:
+        condition: service_healthy

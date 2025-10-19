@@ -1,0 +1,22 @@
+[project]
+name = "llmobs"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "ddtrace>=3.16.0",
+    "fastapi[standard]>=0.119.0",
+    "openai>=2.5.0",
+    "pydantic-settings>=2.11.0",
+    "ruff>=0.14.1",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+
+[dependency-groups]
+local = [
+    "litellm>=1.78.5",
+]

@@ -1,0 +1,11 @@
+model_list:
+  - model_name: gpt-oss
+    litellm_params:
+      model: "ollama_chat/gpt-oss:latest"
+      api_base: "http://host.docker.internal:11434"
+
+litellm_settings:
+  callbacks:
+    - "llmobs_custom.llmobs_instance"
+    # - "datadog"
+    # - "datadog_llm_observability"
